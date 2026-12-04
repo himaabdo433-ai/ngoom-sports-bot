@@ -30,7 +30,8 @@ log = logging.getLogger("ngoom-bot")
 BOT_TOKEN = os.environ["BOT_TOKEN"]
 ADMIN_IDS = {int(x.strip()) for x in os.getenv("ADMIN_IDS", "6809336258,6834497894").split(",") if x.strip()}
 PAYMENT_NUMBER = os.getenv("PAYMENT_NUMBER", "01277598981")
-STRATEGY_GROUP_INVITE_URL = os.getenv("STRATEGY_GROUP_INVITE_URL", "https://t.me/+neRoP1byiak4")
+MAIN_GROUP_INVITE_URL = "https://t.me/+ri52W-OfZks4NDE8"
+STRATEGY_GROUP_INVITE_URL = "https://t.me/+neRoP1byiak4MTE0"
 CHANNEL_ID_RAW = os.getenv("CHANNEL_ID", "").strip()
 CHANNEL_ID = int(CHANNEL_ID_RAW) if CHANNEL_ID_RAW else None
 WEEKLY_PRICE = os.getenv("WEEKLY_PRICE", "150")
@@ -38,6 +39,13 @@ MONTHLY_PRICE = os.getenv("MONTHLY_PRICE", "400")
 DB_PATH = os.getenv("DB_PATH", "bot.sqlite3")
 
 REACTIONS = ["🔥", "❤️", "👏", "⚽", "😍", "👍"]
+
+def group_access_keyboard(group_url, group_label):
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("🔗 دخول " + group_label, url=group_url)],
+        [InlineKeyboardButton("📋 نسخ رابط الجروب", copy_text=CopyTextButton(text=group_url))]
+    ])
+
 
 def db():
     con = sqlite3.connect(DB_PATH)
@@ -1624,18 +1632,14 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
         # Send strategy subscribers to their separate group; regular plans use the main elite group.
         group_link = "https://t.me/+neRoP1byiak4MTE0" if is_strategy else "https://t.me/+ri52W-OfZks4NDE8"
         if not target_user_id:
-            manual_keyboard = InlineKeyboardMarkup([[
-                InlineKeyboardButton("🚀 دخول جروب الاستراتيجية" if is_strategy else "🚀 دخول جروب النخبة", url=group_link)
-            ]])
+            manual_keyboard = group_access_keyboard(group_link, group_name)
             await q.message.reply_text(
                 f"الطلب القديم اتعالج بالفعل، ومش قادر أحدد حساب العضو تلقائيًا.\\nلينك {group_name}:",
                 reply_markup=manual_keyboard
             )
             return
         try:
-            group_keyboard = InlineKeyboardMarkup([[
-                InlineKeyboardButton("🚀 دخول جروب الاستراتيجية" if is_strategy else "🚀 دخول جروب النخبة", url=group_link)
-            ]])
+            group_keyboard = group_access_keyboard(group_link, group_name)
             await context.bot.send_message(
                 chat_id=target_user_id,
                 text=f"أهلاً بيك ❤️\\nده لينك دخول {group_name}:\\n\\nنورتنا 👑",
@@ -1693,10 +1697,8 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     is_strategy = row["plan"] in ("strategy_odd15_eg", "strategy_odd15_usdt")
                     group_label = "جروب الاستراتيجية" if is_strategy else "جروب نجوم الرياضة النخبة"
                     try:
-                        direct_link = await create_strategy_invite_link(context.bot)
-                        group_keyboard = InlineKeyboardMarkup([[
-                            InlineKeyboardButton("🚀 دخول " + group_label, url=direct_link)
-                        ]])
+                        group_link = STRATEGY_GROUP_INVITE_URL if is_strategy else MAIN_GROUP_INVITE_URL
+                        group_keyboard = group_access_keyboard(group_link, group_label)
                         await context.bot.send_message(
                             row["user_id"],
                             "تم تأكيد الدفع وتفعيل اشتراكك بنجاح ⭐\\n\\nاضغط الزر بالأسفل للدخول مباشرة إلى " + group_label + " من غير انتظار موافقة:",
