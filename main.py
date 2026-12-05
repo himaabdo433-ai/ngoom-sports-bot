@@ -13,7 +13,7 @@ from urllib.request import Request, urlopen
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, ReactionTypeEmoji, CopyTextButton
+from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, ReactionTypeEmoji, CopyTextButton, BotCommand
 from telegram.ext import (
     Application, CommandHandler, CallbackQueryHandler, MessageHandler,
     ContextTypes, filters
@@ -337,6 +337,8 @@ def home_keyboard(user_id=None):
     return InlineKeyboardMarkup(rows)
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    # /start always returns the user to a clean main-menu state.
+    context.user_data.clear()
     user = update.effective_user
     with db() as con:
         already_known = con.execute("SELECT 1 FROM bot_visitors WHERE user_id=?", (user.id,)).fetchone() is not None
@@ -2006,6 +2008,10 @@ def main():
     app.add_handler(MessageHandler(filters.UpdateType.CHANNEL_POST, channel_reactions))
 
     async def post_init(application):
+        await application.bot.set_my_commands([
+            BotCommand("start", "العودة للبداية"),
+            BotCommand("help", "المساعدة"),
+        ])
         application.bot_data["daily_publisher_task"] = asyncio.create_task(daily_channel_publisher(application))
         application.bot_data["prediction_updater_task"] = asyncio.create_task(prediction_result_updater(application))
     app.post_init = post_init
