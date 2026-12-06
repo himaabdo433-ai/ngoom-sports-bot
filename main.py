@@ -34,8 +34,8 @@ MAIN_GROUP_INVITE_URL = "https://t.me/+ri52W-OfZks4NDE8"
 STRATEGY_GROUP_INVITE_URL = "https://t.me/+neRoP1byiak4MTE0"
 CHANNEL_ID_RAW = os.getenv("CHANNEL_ID", "").strip()
 CHANNEL_ID = int(CHANNEL_ID_RAW) if CHANNEL_ID_RAW else None
-WEEKLY_PRICE = os.getenv("WEEKLY_PRICE", "150")
-MONTHLY_PRICE = os.getenv("MONTHLY_PRICE", "400")
+WEEKLY_PRICE = os.getenv("WEEKLY_PRICE", "100")
+MONTHLY_PRICE = os.getenv("MONTHLY_PRICE", "350")
 DB_PATH = os.getenv("DB_PATH", "bot.sqlite3")
 
 REACTIONS = ["🔥", "❤️", "👏", "⚽", "😍", "👍"]
@@ -323,7 +323,6 @@ def home_keyboard(user_id=None):
     rows = [
         [InlineKeyboardButton("💳 الاشتراك الأسبوعي", callback_data="plan:weekly"),
          InlineKeyboardButton("👑 الاشتراك الشهري", callback_data="plan:monthly")],
-        [InlineKeyboardButton("⏳ اشتراك 3 أيام – 80 جنيه", callback_data="plan:three_days_eg")],
         [InlineKeyboardButton("🎯 استراتيجية أود 1.5 – 10 أيام", callback_data="strategy_odd15")],
         [InlineKeyboardButton("📋 حالة اشتراكي", callback_data="status")],
         [InlineKeyboardButton("⚽ أبرز مباريات اليوم", callback_data="matches_today")],
@@ -1220,8 +1219,7 @@ async def show_bot_stats(message):
         "plan:weekly": "اختيار اشتراك أسبوعي", "plan:monthly": "اختيار اشتراك شهري",
         "plan:weekly_eg": "دفع أسبوعي – فودافون كاش", "plan:weekly_usdt": "دفع أسبوعي – USDT",
         "plan:monthly_eg": "دفع شهري – فودافون كاش", "plan:monthly_usdt": "دفع شهري – USDT",
-        "plan:three_days": "اختيار اشتراك 3 أيام", "plan:three_days_eg": "3 أيام – فودافون كاش",
-        "plan:three_days_usdt": "3 أيام – USDT", "status": "حالة الاشتراك",
+        "status": "حالة الاشتراك",
         "matches_today": "مباريات اليوم", "ask_match": "اسأل عن مباراة",
         "predictions": "سجل توقعاتك", "pred_history": "سجل التوقعات",
         "capital_manager": "إدارة رأس المال", "daily_gift": "الهدية اليومية",
@@ -1449,23 +1447,13 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if data in ("plan:weekly", "plan:monthly"):
         plan = data.split(":", 1)[1]
         duration_label = "الأسبوعي" if plan == "weekly" else "الشهري"
-        usd_amount = "3 USD" if plan == "weekly" else "8 USD"
+        usd_amount = "2 USD" if plan == "weekly" else "7 USD"
         keyboard = InlineKeyboardMarkup([
-            [InlineKeyboardButton(f"🇪🇬 داخل مصر – {'150' if plan == 'weekly' else '400'} جنيه", callback_data=f"plan:{plan}_eg")],
+            [InlineKeyboardButton(f"🇪🇬 داخل مصر – {'100' if plan == 'weekly' else '350'} جنيه", callback_data=f"plan:{plan}_eg")],
             [InlineKeyboardButton(f"🌍 خارج مصر – {usd_amount}", callback_data=f"plan:{plan}_usdt")]
         ])
         await q.message.reply_text(
             f"اختر طريقة الدفع المناسبة للاشتراك {duration_label}:",
-            reply_markup=keyboard
-        )
-        return
-    if data == "plan:three_days":
-        keyboard = InlineKeyboardMarkup([
-            [InlineKeyboardButton("🇪🇬 داخل مصر – 80 جنيه", callback_data="plan:three_days_eg")],
-            [InlineKeyboardButton("🌍 خارج مصر – 2 USDT", callback_data="plan:three_days_usdt")]
-        ])
-        await q.message.reply_text(
-            "اختر طريقة الدفع المناسبة لاشتراك 3 أيام:",
             reply_markup=keyboard
         )
         return
@@ -1475,26 +1463,20 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
             amount, label = f"{WEEKLY_PRICE} جنيه", "أسبوعي – داخل مصر"
             payment_text = f"حوّل المبلغ على فودافون كاش:\n<code>{PAYMENT_NUMBER}</code>"
         elif plan == "weekly_usdt":
-            amount, label = "3 USD", "أسبوعي – خارج مصر"
-            payment_text = "حوّل 3 USD عبر Binance Pay إلى رقم الحساب (UID): 1145631480"
+            amount, label = "2 USD", "أسبوعي – خارج مصر"
+            payment_text = "حوّل 2 USD عبر Binance Pay إلى رقم الحساب (UID): 1145631480"
         elif plan == "monthly_eg":
             amount, label = f"{MONTHLY_PRICE} جنيه", "شهري – داخل مصر"
             payment_text = f"حوّل المبلغ على فودافون كاش:\n<code>{PAYMENT_NUMBER}</code>"
         elif plan == "monthly_usdt":
-            amount, label = "8 USD", "شهري – خارج مصر"
-            payment_text = "حوّل 8 USD عبر Binance Pay إلى رقم الحساب (UID): 1145631480"
-        elif plan == "three_days_eg":
-            amount, label = "80 جنيه", "3 أيام – داخل مصر"
-            payment_text = f"حوّل 80 جنيه على فودافون كاش:\n<code>{PAYMENT_NUMBER}</code>"
-        elif plan == "three_days_usdt":
-            amount, label = "2 USDT", "3 أيام – خارج مصر"
-            payment_text = "حوّل 2 USDT عبر Binance Pay إلى رقم الحساب (UID): 1145631480"
+            amount, label = "7 USD", "شهري – خارج مصر"
+            payment_text = "حوّل 7 USD عبر Binance Pay إلى رقم الحساب (UID): 1145631480"
         else:
             await q.message.reply_text("نوع الاشتراك غير معروف. ابدأ من /start.")
             return
         context.user_data["pending_plan"] = plan
         copy_keyboard = None
-        if plan in ("weekly_eg", "monthly_eg", "three_days_eg"):
+        if plan in ("weekly_eg", "monthly_eg"):
             copy_keyboard = InlineKeyboardMarkup([[
                 InlineKeyboardButton("📋 نسخ الرقم", copy_text=CopyTextButton(text=PAYMENT_NUMBER))
             ]])
