@@ -1170,20 +1170,33 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if group_key not in PROMO_GROUP_URLS or app_key not in app_names:
             await q.message.reply_text("اختيار غير صحيح. ابدأ من /start وحاول مرة أخرى.")
             return
-        context.user_data["promo_group_key"] = group_key
-        context.user_data["promo_app_name"] = app_names[app_key]
-        context.user_data["awaiting_promo_id"] = True
         promo_code = PROMO_CODES[app_key]
-        copy_keyboard = InlineKeyboardMarkup([[
-            InlineKeyboardButton("📋 نسخ كود البرومو", copy_text=CopyTextButton(text=promo_code))
-        ]])
+        app_keyboard = InlineKeyboardMarkup([
+            [InlineKeyboardButton("📋 نسخ كود البرومو", copy_text=CopyTextButton(text=promo_code))],
+            [InlineKeyboardButton("📤 إرسال ID الحساب", callback_data=f"promo_send_id:{group_key}:{app_key}")]
+        ])
         await q.message.reply_text(
             f"تمام، اخترت {app_names[app_key]} 👌\n"
             f"كود البرومو الخاص بالتطبيق: <code>{promo_code}</code>\n\n"
-            "أنشئ حسابًا جديدًا وسجّل بالكود أعلاه، وبعدها ابعت ID الحساب هنا للمراجعة.\n"
-            "ابعت الـID فقط، من غير كلمة مرور. وللإلغاء اكتب «إلغاء».",
+            "أنشئ حسابًا جديدًا وسجّل بالكود أعلاه. بعد التسجيل اضغط «إرسال ID الحساب» لإرسال رقم حسابك للمراجعة.\n"
+            "⚠️ لا ترسل كلمة المرور أو أي بيانات دخول.",
             parse_mode="HTML",
-            reply_markup=copy_keyboard
+            reply_markup=app_keyboard
+        )
+        return
+    if data.startswith("promo_send_id:"):
+        _, group_key, app_key = data.split(":", 2)
+        app_names = {"1xbet": "وان إكسبيت", "melbet": "ميلبيت", "megapari": "ميجا باري"}
+        if group_key not in PROMO_GROUP_URLS or app_key not in app_names:
+            await q.message.reply_text("اختيار غير صحيح. ابدأ من /start وحاول مرة أخرى.")
+            return
+        context.user_data["promo_group_key"] = group_key
+        context.user_data["promo_app_name"] = app_names[app_key]
+        context.user_data["awaiting_promo_id"] = True
+        await q.message.reply_text(
+            f"📤 ابعت الآن ID حسابك في {app_names[app_key]} للمراجعة.\n"
+            "ابعت الـID فقط، من غير كلمة مرور أو أي بيانات دخول.\n"
+            "ولإلغاء الطلب اكتب «إلغاء»."
         )
         return
     if data == "strategy_odd15":
