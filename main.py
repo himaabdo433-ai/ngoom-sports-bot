@@ -1017,7 +1017,7 @@ async def show_bot_stats(message):
         "plan:weekly_eg": "دفع أسبوعي – فودافون كاش", "plan:weekly_usdt": "دفع أسبوعي – USDT",
         "plan:monthly_eg": "دفع شهري – فودافون كاش", "plan:monthly_usdt": "دفع شهري – USDT",
         "status": "حالة الاشتراك",
-        "matches_today": "مباريات اليوم", "ask_match": "اسأل عن مباراة",
+        "ask_match": "اسأل عن مباراة",
         "predictions": "سجل توقعاتك", "pred_history": "سجل التوقعات",
         "capital_manager": "إدارة رأس المال", "daily_gift": "الهدية اليومية",
         "my_referrals": "دعوة الأصدقاء"
