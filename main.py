@@ -1203,10 +1203,15 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
             InlineKeyboardButton("📋 نسخ رقم فودافون كاش", copy_text=CopyTextButton(text=PAYMENT_NUMBER))
         ]])
         await q.message.reply_text(
-            f"💳 اشتراك مضاعفة {capital:,} — لمدة 30 يومًا\\n"
-            f"قيمة التحويل: {capital:,} جنيه\\n\\n"
-            f"حوّل المبلغ على فودافون كاش:\\n<code>{PAYMENT_NUMBER}</code>\\n\\n"
-            "بعد التحويل ابعت صورة الإيصال هنا في المحادثة.",
+            f"💳 <b>تأكيد اشتراك المضاعفة</b>\\n"
+            "━━━━━━━━━━━━━━━━━━\\n"
+            f"📈 الخطة: <b>مضاعفة {capital:,}</b>\\n"
+            "📅 المدة: <b>30 يومًا</b>\\n"
+            f"💰 المبلغ المطلوب: <b>{capital:,} جنيه</b>\\n\\n"
+            "💳 <b>طريقة التحويل</b>\\n"
+            "حوّل المبلغ على رقم فودافون كاش التالي:\\n"
+            f"<code>{PAYMENT_NUMBER}</code>\\n\\n"
+            "📎 بعد التحويل، ابعت صورة الإيصال هنا في المحادثة لتأكيد طلبك.",
             parse_mode="HTML", reply_markup=payment_keyboard
         )
         context.user_data.pop("multiplication_capital", None)
