@@ -71,6 +71,17 @@ def init_db():
             id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER,
             plan TEXT, amount TEXT, created_at TEXT
         )""")
+        con.execute("""CREATE TABLE IF NOT EXISTS multiplication_requests (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            capital INTEGER NOT NULL,
+            amount TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'pending',
+            created_at TEXT NOT NULL,
+            approved_at TEXT,
+            expires_at TEXT,
+            receipt_file_id TEXT
+        )""")
         con.execute("CREATE TABLE IF NOT EXISTS daily_gifts (gift_date TEXT PRIMARY KEY, code TEXT NOT NULL)")
         gift_columns = {row["name"] for row in con.execute("PRAGMA table_info(daily_gifts)").fetchall()}
         if "photo_file_id" not in gift_columns:
@@ -232,6 +243,7 @@ def home_keyboard(user_id=None):
     rows = [
         [InlineKeyboardButton("💳 الاشتراك الأسبوعي", callback_data="plan:weekly"),
          InlineKeyboardButton("👑 الاشتراك الشهري", callback_data="plan:monthly")],
+        [InlineKeyboardButton("📈 مضاعفة", callback_data="multiplication")],
         [InlineKeyboardButton("🎯 استراتيجية أود 1.5 – 10 أيام", callback_data="strategy_odd15")],
         [InlineKeyboardButton("👑 جروب النخبة – برومو", callback_data="promo_elite")],
         [InlineKeyboardButton("🎯 استراتيجية 1.5 – برومو", callback_data="promo_strategy")],
@@ -1147,7 +1159,97 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await q.answer()
     data = q.data or ""
     track_bot_event(q.from_user, "button", data)
-    if data in ("promo_elite", "promo_strategy"):
+    if data == "multiplication":
+        keyboard = InlineKeyboardMarkup([
+            [InlineKeyboardButton("مضاعفة 1000", callback_data="multiply:1000")],
+            [InlineKeyboardButton("مضاعفة 2000", callback_data="multiply:2000")]
+        ])
+        await q.message.reply_text("📈 اختار رأس المال للمضاعفة:", reply_markup=keyboard)
+        return
+    if data.startswith("multiply:"):
+        try:
+            capital = int(data.split(":", 1)[1])
+        except ValueError:
+            capital = 0
+        if capital not in (1000, 2000):
+            await q.message.reply_text("اختيار غير صحيح. ابدأ من /start.")
+            return
+        context.user_data["multiplication_capital"] = capital
+        table = ["📊 جدول المضاعفة اليومي — أود 1.10 لمدة 30 يومًا", "",
+                 f"رأس المال: {capital:,} جنيه", "اليوم | المبلغ المتوقع"]
+        for day in range(1, 31):
+            value = capital * (1.10 ** day)
+            table.append(f"{day:02d} | {value:,.2f} جنيه")
+        table.extend(["", "⚠️ الأرقام حسابية افتراضية وليست أرباحًا مضمونة، وقد تخسر رأس المال بالكامل."])
+        keyboard = InlineKeyboardMarkup([[
+            InlineKeyboardButton("✅ موافق", callback_data="multiply_confirm")
+        ]])
+        await q.message.reply_text("\\n".join(table), reply_markup=keyboard)
+        return
+    if data == "multiply_confirm":
+        capital = context.user_data.get("multiplication_capital")
+        if capital not in (1000, 2000):
+            await q.message.reply_text("اختار المضاعفة من القائمة أولًا عبر /start.")
+            return
+        context.user_data["pending_plan"] = f"multiply_{capital}"
+        payment_keyboard = InlineKeyboardMarkup([[
+            InlineKeyboardButton("📋 نسخ رقم فودافون كاش", copy_text=CopyTextButton(text=PAYMENT_NUMBER))
+        ]])
+        await q.message.reply_text(
+            f"💳 اشتراك مضاعفة {capital:,} — لمدة 30 يومًا\\n"
+            f"قيمة التحويل: {capital:,} جنيه\\n\\n"
+            f"حوّل المبلغ على فودافون كاش:\\n<code>{PAYMENT_NUMBER}</code>\\n\\n"
+            "بعد التحويل ابعت صورة الإيصال هنا في المحادثة.",
+            parse_mode="HTML", reply_markup=payment_keyboard
+        )
+        context.user_data.pop("multiplication_capital", None)
+        return
+    if data.startswith("multiply_approve:"):
+        if q.from_user.id not in ADMIN_IDS:
+            await q.answer("الخاصية دي للإدارة فقط.", show_alert=True)
+            return
+        try:
+            request_id = int(data.split(":", 1)[1])
+        except ValueError:
+            await q.message.reply_text("رقم الطلب غير صحيح.")
+            return
+        now = datetime.now(timezone.utc)
+        with db() as con:
+            row = con.execute("SELECT * FROM multiplication_requests WHERE id=?", (request_id,)).fetchone()
+            if not row or row["status"] != "pending":
+                await q.message.reply_text("الطلب غير موجود أو تم اعتماده بالفعل.")
+                return
+            expires = now + timedelta(days=30)
+            con.execute(
+                "UPDATE multiplication_requests SET status='approved', approved_at=?, expires_at=? WHERE id=?",
+                (now.isoformat(), expires.isoformat(), request_id)
+            )
+        await context.bot.send_message(
+            chat_id=row["user_id"],
+            text="✅ تم تسجيلك بنجاح في المضاعفة أود 1.10 لمدة 30 يومًا.\\n"
+                 f"رأس المال: {row['capital']:,} جنيه\\n"
+                 f"بداية الاشتراك: {now.strftime('%Y-%m-%d')}\\n"
+                 f"نهاية المدة: {expires.strftime('%Y-%m-%d')}\\n\\n"
+                 "⚠️ المضاعفة لا تضمن الربح وقد تؤدي إلى خسارة رأس المال."
+        )
+        await q.message.reply_text(f"✅ تم اعتماد طلب المضاعفة رقم #{request_id} وإبلاغ العضو.")
+        return
+    if data.startswith("promo_approve:") or data.startswith("promo_reject:"):
+        if q.from_user.id not in ADMIN_IDS:
+            await q.message.reply_text("الخاصية دي للإدارة فقط.")
+            return
+        action, raw_id = data.split(":", 1)
+        request_id = int(raw_id)
+        with db() as con:
+            row = con.execute("SELECT * FROM promo_requests WHERE id=?", (request_id,)).fetchone()
+            if not row or row["status"] != "pending":
+                await q.message.reply_text("الطلب غير موجود أو تم التعامل معه بالفعل.")
+                return
+            if action == "promo_approve":
+                con.execute("UPDATE promo_requests SET status='approved' WHERE id=?", (request_id,))
+            else:
+                con.execute("UPDATE promo_requests SET status='rejected' WHERE id=?", (request_id,))
+        if action == "promo_approve":
         group_key = "elite" if data == "promo_elite" else "strategy"
         group_label = "النخبة برومو" if group_key == "elite" else "استراتيجية 1.5 برومو"
         keyboard = InlineKeyboardMarkup([
@@ -1681,6 +1783,50 @@ async def receipt(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.effective_message.reply_text("اختار نوع الاشتراك الأول من /start.")
         return
     user = update.effective_user
+    if plan in ("multiply_1000", "multiply_2000"):
+        capital = int(plan.split("_", 1)[1])
+        amount = f"{capital:,} جنيه"
+        with db() as con:
+            cur = con.execute(
+                """INSERT INTO multiplication_requests
+                   (user_id, capital, amount, status, created_at, receipt_file_id)
+                   VALUES(?,?,?,'pending',?,?)""",
+                (user.id, capital, amount, datetime.now(timezone.utc).isoformat(),
+                 update.effective_message.photo[-1].file_id if update.effective_message.photo else
+                 update.effective_message.document.file_id)
+            )
+            request_id = cur.lastrowid
+        context.user_data.pop("pending_plan", None)
+        caption = (
+            f"📈 طلب مضاعفة جديد رقم #{request_id}\\n"
+            f"الاسم: {user.full_name}\\n"
+            f"المستخدم: @{user.username or 'بدون'}\\n"
+            f"رقم تيليجرام: {user.id}\\n"
+            f"رأس المال: {capital:,} جنيه\\n"
+            f"المبلغ المحوّل المطلوب: {amount}\\n"
+            "الأود: 1.10 — المدة: 30 يومًا"
+        )
+        keyboard = InlineKeyboardMarkup([[
+            InlineKeyboardButton("✅ تم", callback_data=f"multiply_approve:{request_id}")
+        ]])
+        receipt_admin_id = int(os.getenv("RECEIPT_NOTIFICATION_ADMIN_ID", "6809336258"))
+        try:
+            if update.effective_message.photo:
+                await context.bot.send_photo(
+                    chat_id=receipt_admin_id, photo=update.effective_message.photo[-1].file_id,
+                    caption=caption, reply_markup=keyboard
+                )
+            else:
+                await context.bot.send_document(
+                    chat_id=receipt_admin_id, document=update.effective_message.document.file_id,
+                    caption=caption, reply_markup=keyboard
+                )
+        except Exception:
+            log.exception("Could not send multiplication receipt to admin %s", receipt_admin_id)
+            await update.effective_message.reply_text("تعذر إرسال الإيصال للإدارة الآن. حاول مرة أخرى بعد قليل.")
+            return
+        await update.effective_message.reply_text("✅ وصل إيصال التحويل للإدارة. انتظر المراجعة وسيتم إبلاغك هنا.")
+        return
     if plan in ("weekly", "weekly_eg"):
         amount = f"{WEEKLY_PRICE} جنيه"
         plan_label = "أسبوعي – داخل مصر"
