@@ -36,6 +36,11 @@ PROMO_GROUP_URLS = {
     "elite": "https://t.me/+4ubEGIzIbzplOGI8",
     "strategy": "https://t.me/+XHMF5VOM-00xNTc0",
 }
+PROMO_CODES = {
+    "1xbet": "trika22",
+    "melbet": "22trika",
+    "megapari": "trika22",
+}
 CHANNEL_ID_RAW = os.getenv("CHANNEL_ID", "").strip()
 CHANNEL_ID = int(CHANNEL_ID_RAW) if CHANNEL_ID_RAW else None
 WEEKLY_PRICE = os.getenv("WEEKLY_PRICE", "100")
@@ -1146,32 +1151,39 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
         group_key = "elite" if data == "promo_elite" else "strategy"
         group_label = "النخبة برومو" if group_key == "elite" else "استراتيجية 1.5 برومو"
         keyboard = InlineKeyboardMarkup([
-            [InlineKeyboardButton("1xBet", callback_data=f"promo_app:{group_key}:1xbet")],
-            [InlineKeyboardButton("MelBet", callback_data=f"promo_app:{group_key}:melbet")],
-            [InlineKeyboardButton("MegaPari", callback_data=f"promo_app:{group_key}:megapari")]
+            [InlineKeyboardButton("وان إكسبيت", callback_data=f"promo_app:{group_key}:1xbet")],
+            [InlineKeyboardButton("ميلبيت", callback_data=f"promo_app:{group_key}:melbet")],
+            [InlineKeyboardButton("ميجا باري", callback_data=f"promo_app:{group_key}:megapari")]
         ])
         await q.message.reply_text(
             f"👑 للانضمام إلى {group_label} اتبع الخطوات التالية:\n\n"
             "1️⃣ أنشئ حسابًا جديدًا على أحد التطبيقات التالية.\n"
-            "2️⃣ أثناء التسجيل استخدم كود البرومو: TRIKA22\n"
-            "3️⃣ بعد التسجيل اختار التطبيق الذي سجلت عليه، ثم ابعت ID الحساب.\n\n"
+            "2️⃣ اضغط على اسم التطبيق الذي سجلت عليه لعرض كود البرومو الخاص به.\n"
+            "3️⃣ بعد التسجيل ابعت ID الحساب للمراجعة.\n\n"
             "⚠️ لا ترسل كلمة المرور أو أي بيانات دخول.",
             reply_markup=keyboard
         )
         return
     if data.startswith("promo_app:"):
         _, group_key, app_key = data.split(":", 2)
-        app_names = {"1xbet": "1xBet", "melbet": "MelBet", "megapari": "MegaPari"}
+        app_names = {"1xbet": "وان إكسبيت", "melbet": "ميلبيت", "megapari": "ميجا باري"}
         if group_key not in PROMO_GROUP_URLS or app_key not in app_names:
             await q.message.reply_text("اختيار غير صحيح. ابدأ من /start وحاول مرة أخرى.")
             return
         context.user_data["promo_group_key"] = group_key
         context.user_data["promo_app_name"] = app_names[app_key]
         context.user_data["awaiting_promo_id"] = True
+        promo_code = PROMO_CODES[app_key]
+        copy_keyboard = InlineKeyboardMarkup([[
+            InlineKeyboardButton("📋 نسخ كود البرومو", copy_text=CopyTextButton(text=promo_code))
+        ]])
         await q.message.reply_text(
             f"تمام، اخترت {app_names[app_key]} 👌\n"
-            "ابعت دلوقتي ID الحساب الذي سجلت به باستخدام كود TRIKA22.\n"
-            "ابعت الـID فقط، من غير كلمة مرور. وللإلغاء اكتب «إلغاء»."
+            f"كود البرومو الخاص بالتطبيق: <code>{promo_code}</code>\n\n"
+            "أنشئ حسابًا جديدًا وسجّل بالكود أعلاه، وبعدها ابعت ID الحساب هنا للمراجعة.\n"
+            "ابعت الـID فقط، من غير كلمة مرور. وللإلغاء اكتب «إلغاء».",
+            parse_mode="HTML",
+            reply_markup=copy_keyboard
         )
         return
     if data == "strategy_odd15":
