@@ -1175,16 +1175,23 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await q.message.reply_text("اختيار غير صحيح. ابدأ من /start.")
             return
         context.user_data["multiplication_capital"] = capital
-        table = ["📊 جدول المضاعفة اليومي — أود 1.10 لمدة 30 يومًا", "",
-                 f"رأس المال: {capital:,} جنيه", "اليوم | المبلغ المتوقع"]
+        rows = ["اليوم     الرصيد المتوقع", "--------------------------",
+                f"00        {capital:,.2f} جنيه"]
         for day in range(1, 31):
             value = capital * (1.10 ** day)
-            table.append(f"{day:02d} | {value:,.2f} جنيه")
-        table.extend(["", "⚠️ الأرقام حسابية افتراضية وليست أرباحًا مضمونة، وقد تخسر رأس المال بالكامل."])
+            rows.append(f"{day:02d}        {value:,.2f} جنيه")
+        table_text = (
+            "📊 <b>جدول المضاعفة</b>\n"
+            "━━━━━━━━━━━━━━━━━━\n"
+            f"💰 رأس المال: <b>{capital:,} جنيه</b>\n"
+            "📈 الأود: <b>1.10</b>  |  📅 المدة: <b>30 يومًا</b>\n\n"
+            f"<pre>{chr(10).join(rows)}</pre>\n"
+            "⚠️ <i>الأرقام حسابية افتراضية وليست أرباحًا مضمونة. قد تخسر رأس المال بالكامل.</i>"
+        )
         keyboard = InlineKeyboardMarkup([[
             InlineKeyboardButton("✅ موافق", callback_data="multiply_confirm")
         ]])
-        await q.message.reply_text("\\n".join(table), reply_markup=keyboard)
+        await q.message.reply_text(table_text, parse_mode="HTML", reply_markup=keyboard)
         return
     if data == "multiply_confirm":
         capital = context.user_data.get("multiplication_capital")
