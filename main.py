@@ -1234,22 +1234,7 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         await q.message.reply_text(f"✅ تم اعتماد طلب المضاعفة رقم #{request_id} وإبلاغ العضو.")
         return
-    if data.startswith("promo_approve:") or data.startswith("promo_reject:"):
-        if q.from_user.id not in ADMIN_IDS:
-            await q.message.reply_text("الخاصية دي للإدارة فقط.")
-            return
-        action, raw_id = data.split(":", 1)
-        request_id = int(raw_id)
-        with db() as con:
-            row = con.execute("SELECT * FROM promo_requests WHERE id=?", (request_id,)).fetchone()
-            if not row or row["status"] != "pending":
-                await q.message.reply_text("الطلب غير موجود أو تم التعامل معه بالفعل.")
-                return
-            if action == "promo_approve":
-                con.execute("UPDATE promo_requests SET status='approved' WHERE id=?", (request_id,))
-            else:
-                con.execute("UPDATE promo_requests SET status='rejected' WHERE id=?", (request_id,))
-        if action == "promo_approve":
+    if data in ("promo_elite", "promo_strategy"):
         group_key = "elite" if data == "promo_elite" else "strategy"
         group_label = "النخبة برومو" if group_key == "elite" else "استراتيجية 1.5 برومو"
         keyboard = InlineKeyboardMarkup([
