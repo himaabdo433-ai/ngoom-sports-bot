@@ -1206,7 +1206,7 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     if data.startswith("multiply_approve:"):
         if q.from_user.id not in ADMIN_IDS:
-            await q.answer("الخاصية دي للإدارة فقط.", show_alert=True)
+            await q.message.reply_text("الخاصية دي للإدارة فقط.")
             return
         try:
             request_id = int(data.split(":", 1)[1])
@@ -1796,7 +1796,6 @@ async def receipt(update: Update, context: ContextTypes.DEFAULT_TYPE):
                  update.effective_message.document.file_id)
             )
             request_id = cur.lastrowid
-        context.user_data.pop("pending_plan", None)
         caption = (
             f"📈 طلب مضاعفة جديد رقم #{request_id}\\n"
             f"الاسم: {user.full_name}\\n"
@@ -1825,6 +1824,7 @@ async def receipt(update: Update, context: ContextTypes.DEFAULT_TYPE):
             log.exception("Could not send multiplication receipt to admin %s", receipt_admin_id)
             await update.effective_message.reply_text("تعذر إرسال الإيصال للإدارة الآن. حاول مرة أخرى بعد قليل.")
             return
+        context.user_data.pop("pending_plan", None)
         await update.effective_message.reply_text("✅ وصل إيصال التحويل للإدارة. انتظر المراجعة وسيتم إبلاغك هنا.")
         return
     if plan in ("weekly", "weekly_eg"):
