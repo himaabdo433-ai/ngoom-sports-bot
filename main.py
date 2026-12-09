@@ -1151,10 +1151,10 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
             [InlineKeyboardButton("MegaPari", callback_data=f"promo_app:{group_key}:megapari")]
         ])
         await q.message.reply_text(
-            f"👑 للانضمام إلى {group_label} اتبع الخطوات التالية:\\n\\n"
-            "1️⃣ أنشئ حسابًا جديدًا على أحد التطبيقات التالية.\\n"
-            "2️⃣ أثناء التسجيل استخدم كود البرومو: TRIKA22\\n"
-            "3️⃣ بعد التسجيل اختار التطبيق الذي سجلت عليه، ثم ابعت ID الحساب.\\n\\n"
+            f"👑 للانضمام إلى {group_label} اتبع الخطوات التالية:\n\n"
+            "1️⃣ أنشئ حسابًا جديدًا على أحد التطبيقات التالية.\n"
+            "2️⃣ أثناء التسجيل استخدم كود البرومو: TRIKA22\n"
+            "3️⃣ بعد التسجيل اختار التطبيق الذي سجلت عليه، ثم ابعت ID الحساب.\n\n"
             "⚠️ لا ترسل كلمة المرور أو أي بيانات دخول.",
             reply_markup=keyboard
         )
