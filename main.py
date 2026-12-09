@@ -173,111 +173,6 @@ async def create_strategy_invite_link(bot):
     return invite.invite_link
 
 
-async def build_daily_matches_text():
-    today = datetime.now(ZoneInfo("Africa/Cairo"))
-    date_key = today.strftime("%Y-%m-%d")
-    payload = await fetch_today_fixtures(date_key)
-    if isinstance(payload, list):
-        matches = payload
-    elif isinstance(payload, dict):
-        matches = payload.get("matches") or payload.get("fixtures") or payload.get("events")
-        if matches is None and isinstance(payload.get("data"), list):
-            matches = payload["data"]
-        elif matches is None and isinstance(payload.get("data"), dict):
-            data = payload["data"]
-            matches = data.get("matches") or data.get("fixtures") or data.get("events")
-    else:
-        matches = None
-    if not isinstance(matches, list):
-        raise ValueError("Unexpected fixtures response")
-
-    fixtures = []
-    cairo_tz = ZoneInfo("Africa/Cairo")
-    for match in matches:
-        if not isinstance(match, dict):
-            continue
-        home_value = _pick_match_value(match, "home", "home_team", "homeTeam", "team_home")
-        away_value = _pick_match_value(match, "away", "away_team", "awayTeam", "team_away")
-        home = arabic_display_name(_team_label(home_value, "الفريق الأول"))
-        away = arabic_display_name(_team_label(away_value, "الفريق الثاني"))
-        if home == "الفريق الأول" or away == "الفريق الثاني":
-            for team in (match.get("competitors") or []):
-                if not isinstance(team, dict):
-                    continue
-                side = team.get("homeAway") or team.get("side")
-                if side == "home":
-                    home = arabic_display_name(_team_label(team.get("team") or team, home))
-                elif side == "away":
-                    away = arabic_display_name(_team_label(team.get("team") or team, away))
-        raw_time = _pick_match_value(match, "time", "date", "utcDate", "kickoff", "start_time", "startTime")
-        if isinstance(raw_time, dict):
-            raw_time = raw_time.get("date") or raw_time.get("utc") or raw_time.get("timestamp")
-        if not raw_time:
-            continue
-        try:
-            kickoff = datetime.fromisoformat(str(raw_time).replace("Z", "+00:00"))
-            if kickoff.tzinfo is None:
-                kickoff = kickoff.replace(tzinfo=timezone.utc)
-            kickoff = kickoff.astimezone(cairo_tz)
-        except (TypeError, ValueError):
-            continue
-        if kickoff.date() != today.date():
-            continue
-        competition = _pick_match_value(match, "competition", "league", "tournament")
-        if isinstance(competition, dict):
-            competition = competition.get("name") or competition.get("title")
-        status = str(_pick_match_value(match, "status", "state") or "").lower()
-        hs = _pick_match_value(match, "home_score", "homeScore")
-        aws = _pick_match_value(match, "away_score", "awayScore")
-        state = "لم تبدأ"
-        if status in ("live", "in_progress", "in", "playing"):
-            state = f"مباشر | {hs if hs is not None else 0} - {aws if aws is not None else 0}"
-        elif status in ("finished", "complete", "completed", "ft", "post"):
-            state = f"انتهت | {hs if hs is not None else '-'} - {aws if aws is not None else '-'}"
-        fixtures.append((kickoff, str(competition or "مباريات كرة القدم"), home, away, state))
-
-    fixtures.sort(key=lambda item: item[0])
-    lines = ["⚽ أبرز مباريات اليوم", f"📆 {today.strftime('%d/%m/%Y')}", ""]
-    if not fixtures:
-        lines.append("مفيش مباريات مسجلة اليوم في مصدر البيانات.")
-    else:
-        for kickoff, competition, home, away, state in fixtures[:25]:
-            lines.extend([f"🏆 {competition}", f"⚽ {home} × {away}",
-                          f"🕒 {kickoff.strftime('%I:%M %p')} بتوقيت مصر",
-                          f"📌 {state}", ""])
-    lines.append("تابعوا نجوم الرياضة ⭐")
-    return "\n".join(lines)
-
-
-async def daily_channel_publisher(app):
-    cairo = ZoneInfo("Africa/Cairo")
-    while True:
-        now = datetime.now(cairo)
-        next_run = now.replace(hour=10, minute=0, second=0, microsecond=0)
-        if next_run <= now:
-            next_run += timedelta(days=1)
-        await asyncio.sleep(max(1, (next_run - now).total_seconds()))
-        channel_id = get_saved_channel_id()
-        if not channel_id:
-            log.warning("Daily publisher: channel ID not detected yet; waiting for a channel post.")
-            continue
-        post_date = datetime.now(cairo).date().isoformat()
-        with db() as con:
-            already_posted = con.execute("SELECT 1 FROM daily_posts WHERE post_date=?", (post_date,)).fetchone()
-        if already_posted:
-            continue
-        try:
-            message = await build_daily_matches_text()
-            sent = await app.bot.send_message(chat_id=channel_id, text=message)
-            with db() as con:
-                con.execute("INSERT OR REPLACE INTO daily_posts(post_date, message_id) VALUES(?, ?)",
-                            (post_date, sent.message_id))
-            log.info("Daily fixtures posted to channel %s for %s", channel_id, post_date)
-        except Exception:
-            log.exception("Daily fixtures post failed for channel %s", channel_id)
-
-
-
 # ELITE PRO promotional posts replace the former football-news feed.
 ELITE_PROMO_TEXT = """👑 عايز تدخل عالم التوقعات الاحترافية؟
 
@@ -325,8 +220,6 @@ def home_keyboard(user_id=None):
          InlineKeyboardButton("👑 الاشتراك الشهري", callback_data="plan:monthly")],
         [InlineKeyboardButton("🎯 استراتيجية أود 1.5 – 10 أيام", callback_data="strategy_odd15")],
         [InlineKeyboardButton("📋 حالة اشتراكي", callback_data="status")],
-        [InlineKeyboardButton("⚽ أبرز مباريات اليوم", callback_data="matches_today")],
-        [InlineKeyboardButton("🔄 برنامج استعادة التوازن", callback_data="recovery_start")],
         [InlineKeyboardButton("🎁 الهدية اليومية", callback_data="daily_gift")],
         [InlineKeyboardButton("📩 التواصل مع الإدارة", url="https://t.me/ngom2026")],
         [InlineKeyboardButton("📢 قناة نجوم الرياضة الرئيسية", url="https://t.me/ngomreda")]
@@ -535,69 +428,6 @@ def arabic_display_name(value):
     clean = " ".join(str(value).strip().split())
     return ARABIC_NAMES.get(clean.casefold(), clean)
 
-
-async def matches_today(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    q = update.callback_query
-    await q.answer("جاري تحميل مباريات اليوم من في الجول...")
-    today = datetime.now(ZoneInfo("Africa/Cairo"))
-    try:
-        matches = await fetch_today_fixtures(today.date().isoformat())
-    except Exception:
-        log.exception("Could not fetch today's fixtures from FilGoal")
-        await q.message.reply_text("تعذر تحميل المباريات من في الجول حاليًا. جرّب تاني بعد شوية.")
-        return
-
-    if not isinstance(matches, list):
-        log.error("Unexpected FilGoal response format: %s", type(matches).__name__)
-        await q.message.reply_text("فيه مشكلة في البيانات الراجعة من في الجول، هنعالجها.")
-        return
-
-    fixtures = []
-    for match in matches:
-        if not isinstance(match, dict):
-            continue
-        raw_time = match.get("time")
-        try:
-            kickoff = datetime.fromisoformat(str(raw_time).replace("Z", "+00:00"))
-            if kickoff.tzinfo is None:
-                kickoff = kickoff.replace(tzinfo=ZoneInfo("Africa/Cairo"))
-            kickoff = kickoff.astimezone(ZoneInfo("Africa/Cairo"))
-        except (TypeError, ValueError):
-            continue
-        if kickoff.date() != today.date():
-            continue
-
-        home = arabic_display_name(match.get("home") or "الفريق الأول")
-        away = arabic_display_name(match.get("away") or "الفريق الثاني")
-        competition = arabic_display_name(match.get("competition") or "مباريات كرة القدم")
-        status = str(match.get("status") or "scheduled").lower()
-        home_score = match.get("home_score")
-        away_score = match.get("away_score")
-        if status == "live":
-            status_text = f"مباشر | {home_score if home_score is not None else 0} - {away_score if away_score is not None else 0}"
-        elif status == "finished":
-            status_text = f"انتهت | {home_score if home_score is not None else '-'} - {away_score if away_score is not None else '-'}"
-        else:
-            status_text = "لم تبدأ"
-        fixtures.append((kickoff, competition, home, away, status_text))
-
-    if not fixtures:
-        await q.message.reply_text(
-            f"⚽ مفيش مباريات مسجلة اليوم.\n📆 {today.strftime('%d/%m/%Y')}"
-        )
-        return
-
-    fixtures.sort(key=lambda item: item[0])
-    lines = ["⚽ أبرز مباريات اليوم", f"📆 {today.strftime('%d/%m/%Y')}", ""]
-    for kickoff, competition, home, away, status_text in fixtures[:25]:
-        lines.extend([
-            f"🏆 {competition}",
-            f"⚽ {home} × {away}",
-            f"🕒 {kickoff.strftime('%I:%M %p')} بتوقيت مصر",
-            f"📌 {status_text}",
-            ""
-        ])
-    await q.message.reply_text("\n".join(lines))
 
 def _extract_fixtures(payload):
     if isinstance(payload, list):
@@ -816,36 +646,6 @@ async def send_capital_plan(query, context, mode):
     await query.message.reply_text("\n".join(lines))
 
 
-async def handle_recovery_amount(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    raw = (update.effective_message.text or "").strip()
-    if raw.casefold() in ("إلغاء", "الغاء", "cancel", "خروج"):
-        for key in ("awaiting_recovery_amount", "recovery_step", "recovery_loss", "recovery_start_amount"):
-            context.user_data.pop(key, None)
-        await update.effective_message.reply_text("تم إلغاء برنامج استعادة التوازن.")
-        return
-
-    digits = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
-    normalized = raw.translate(digits).replace(",", "").replace("٬", "").replace(" ", "")
-    if not re.fullmatch(r"\d{1,9}", normalized):
-        await update.effective_message.reply_text("اكتب مبلغًا صحيحًا بالجنيه. واكتب (إلغاء) للخروج.")
-        return
-    amount = int(normalized)
-    if amount < 1:
-        await update.effective_message.reply_text("اكتب مبلغًا أكبر من صفر.")
-        return
-    context.user_data["recovery_start_amount"] = amount
-    context.user_data.pop("awaiting_recovery_amount", None)
-    context.user_data.pop("recovery_step", None)
-    keyboard = InlineKeyboardMarkup([
-        [InlineKeyboardButton("شهر واحد", callback_data="recovery_period:1")],
-        [InlineKeyboardButton("شهران", callback_data="recovery_period:2")]
-    ])
-    await update.effective_message.reply_text(
-        f"💵 مبلغ البداية المسجل: {amount:,} جنيه\n\nاختر مدة المتابعة:",
-        reply_markup=keyboard
-    )
-
-
 async def handle_match_analysis(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if context.user_data and context.user_data.get("awaiting_channel_publish"):
         text = (update.effective_message.text or "").strip()
@@ -855,9 +655,6 @@ async def handle_match_analysis(update: Update, context: ContextTypes.DEFAULT_TY
             return
         context.user_data.pop("awaiting_channel_publish", None)
         await prepare_channel_publish(update.effective_message, context, text=text)
-        return
-    if context.user_data and context.user_data.get("awaiting_recovery_amount"):
-        await handle_recovery_amount(update, context)
         return
     if context.user_data and context.user_data.get("awaiting_capital_amount"):
         await handle_capital_plan(update, context)
@@ -1497,60 +1294,8 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await save_prediction(q, context, data.split(":", 1)[1])
     elif data == "pred_history":
         await show_prediction_history(q, context)
-    elif data == "matches_today":
-        await matches_today(update, context)
     elif data == "ask_match":
         await begin_match_analysis(update, context)
-    elif data == "recovery_start":
-        for key in ("awaiting_recovery_amount", "recovery_step", "recovery_loss", "recovery_start_amount"):
-            context.user_data.pop(key, None)
-        keyboard = InlineKeyboardMarkup([
-            [InlineKeyboardButton("من 10,000 إلى 60,000 جنيه", callback_data="recovery_loss:1")],
-            [InlineKeyboardButton("من 70,000 إلى 120,000 جنيه", callback_data="recovery_loss:2")],
-            [InlineKeyboardButton("أكثر من 120,000 جنيه", callback_data="recovery_loss:3")]
-        ])
-        context.user_data["recovery_step"] = "loss"
-        await q.message.reply_text("🔄 برنامج استعادة التوازن\n\nاختار فئة مبلغ الخسارة:", reply_markup=keyboard)
-    elif data.startswith("recovery_loss:"):
-        loss = data.split(":", 1)[1]
-        labels = {"1": "من 10,000 إلى 60,000 جنيه", "2": "من 70,000 إلى 120,000 جنيه", "3": "أكثر من 120,000 جنيه"}
-        if loss not in labels:
-            await q.message.reply_text("اختيار غير صحيح. ابدأ من جديد.")
-            return
-        context.user_data["recovery_loss"] = labels[loss]
-        context.user_data["recovery_step"] = "bankroll"
-        context.user_data["awaiting_recovery_amount"] = True
-        await q.message.reply_text("اكتب مبلغ البداية بالجنيه.")
-    elif data.startswith("recovery_period:"):
-        period = data.split(":", 1)[1]
-        if period not in ("1", "2") or not context.user_data.get("recovery_start_amount"):
-            await q.message.reply_text("ابدأ من جديد من زر برنامج استعادة التوازن.")
-            return
-        months = int(period)
-        price = months * 500
-        plan = f"recovery_{months}m"
-        context.user_data["pending_plan"] = plan
-        context.user_data["recovery_months"] = months
-        context.user_data["recovery_fee"] = price
-        await q.message.reply_text(
-            f"📋 ملخص طلب برنامج استعادة التوازن\n"
-            f"فئة الخسارة: {context.user_data.get('recovery_loss', 'غير محددة')}\n"
-            f"مبلغ البداية: {context.user_data['recovery_start_amount']:,} جنيه\n"
-            f"المدة: {months} {'شهر' if months == 1 else 'شهرين'}\n"
-            f"قيمة الخدمة: {price:,} جنيه\n\n"
-            "اضغط موافق للمتابعة. المتابعة لا تضمن الربح أو استرداد الخسائر، ورأس المال معرض للخسارة.",
-            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("موافق", callback_data="recovery_pay")]])
-        )
-    elif data == "recovery_pay":
-        plan = context.user_data.get("pending_plan")
-        if plan not in ("recovery_1m", "recovery_2m"):
-            await q.message.reply_text("ابدأ من جديد من زر برنامج استعادة التوازن.")
-            return
-        fee = context.user_data.get("recovery_fee", 500)
-        await q.message.reply_text(
-            f"قيمة الخدمة: {fee:,} جنيه.\n\nحوّل المبلغ على فودافون كاش:\n<code>{PAYMENT_NUMBER}</code>\n\nوبعد التحويل ابعت صورة الإيصال هنا في المحادثة.",
-            parse_mode="HTML"
-        )
     elif data == "capital_manager":
         await begin_capital_manager(update, context)
     elif data.startswith("capital_mode:"):
@@ -1651,8 +1396,6 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     days = 7
                 elif row["plan"] in ("strategy_odd15_eg", "strategy_odd15_usdt"):
                     days = 10
-                elif row["plan"] == "recovery_2m":
-                    days = 60
                 else:
                     days = 30
                 now = datetime.now(timezone.utc)
@@ -1791,14 +1534,6 @@ async def receipt(update: Update, context: ContextTypes.DEFAULT_TYPE):
     elif plan == "strategy_odd15_usdt":
         amount = "2 USDT"
         plan_label = "استراتيجية أود 1.5 – 10 أيام – خارج مصر"
-    elif plan in ("recovery_1m", "recovery_2m"):
-        months = context.user_data.get("recovery_months", 1 if plan == "recovery_1m" else 2)
-        amount = f"{context.user_data.get('recovery_fee', months * 500)} جنيه"
-        plan_label = (
-            f"برنامج استعادة التوازن – {months} شهر – "
-            f"فئة الخسارة: {context.user_data.get('recovery_loss', 'غير محددة')} – "
-            f"مبلغ البداية: {context.user_data.get('recovery_start_amount', 0):,} جنيه"
-        )
     else:
         await update.effective_message.reply_text("نوع الاشتراك غير معروف. ابدأ من /start.")
         return
@@ -1994,7 +1729,6 @@ def main():
             BotCommand("start", "العودة للبداية"),
             BotCommand("help", "المساعدة"),
         ])
-        application.bot_data["daily_publisher_task"] = asyncio.create_task(daily_channel_publisher(application))
         application.bot_data["prediction_updater_task"] = asyncio.create_task(prediction_result_updater(application))
     app.post_init = post_init
     log.info("Nogoom Sports bot is starting")
