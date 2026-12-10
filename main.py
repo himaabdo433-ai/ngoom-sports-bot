@@ -32,15 +32,6 @@ ADMIN_IDS = {int(x.strip()) for x in os.getenv("ADMIN_IDS", "6809336258,68344978
 PAYMENT_NUMBER = os.getenv("PAYMENT_NUMBER", "01277598981")
 MAIN_GROUP_INVITE_URL = "https://t.me/+ri52W-OfZks4NDE8"
 STRATEGY_GROUP_INVITE_URL = "https://t.me/+neRoP1byiak4MTE0"
-PROMO_GROUP_URLS = {
-    "elite": "https://t.me/+4ubEGIzIbzplOGI8",
-    "strategy": "https://t.me/+XHMF5VOM-00xNTc0",
-}
-PROMO_CODES = {
-    "1xbet": "trika22",
-    "melbet": "22trika",
-    "megapari": "trika22",
-}
 CHANNEL_ID_RAW = os.getenv("CHANNEL_ID", "").strip()
 CHANNEL_ID = int(CHANNEL_ID_RAW) if CHANNEL_ID_RAW else None
 WEEKLY_PRICE = os.getenv("WEEKLY_PRICE", "100")
@@ -71,17 +62,6 @@ def init_db():
             id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER,
             plan TEXT, amount TEXT, created_at TEXT
         )""")
-        con.execute("""CREATE TABLE IF NOT EXISTS multiplication_requests (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            user_id INTEGER NOT NULL,
-            capital INTEGER NOT NULL,
-            amount TEXT NOT NULL,
-            status TEXT NOT NULL DEFAULT 'pending',
-            created_at TEXT NOT NULL,
-            approved_at TEXT,
-            expires_at TEXT,
-            receipt_file_id TEXT
-        )""")
         con.execute("CREATE TABLE IF NOT EXISTS daily_gifts (gift_date TEXT PRIMARY KEY, code TEXT NOT NULL)")
         gift_columns = {row["name"] for row in con.execute("PRAGMA table_info(daily_gifts)").fetchall()}
         if "photo_file_id" not in gift_columns:
@@ -89,11 +69,6 @@ def init_db():
         if "caption" not in gift_columns:
             con.execute("ALTER TABLE daily_gifts ADD COLUMN caption TEXT")
         con.execute("CREATE TABLE IF NOT EXISTS bot_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
-        con.execute("""CREATE TABLE IF NOT EXISTS promo_requests (
-            id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL,
-            group_key TEXT NOT NULL, app_name TEXT NOT NULL, app_id TEXT NOT NULL,
-            status TEXT NOT NULL DEFAULT 'pending', created_at TEXT NOT NULL
-        )""")
         con.execute("""CREATE TABLE IF NOT EXISTS bot_visitors (
             user_id INTEGER PRIMARY KEY, username TEXT, full_name TEXT,
             first_seen TEXT NOT NULL, last_seen TEXT NOT NULL, start_count INTEGER NOT NULL DEFAULT 0
@@ -198,55 +173,11 @@ async def create_strategy_invite_link(bot):
     return invite.invite_link
 
 
-# ELITE PRO promotional posts replace the former football-news feed.
-ELITE_PROMO_TEXT = """👑 عايز تدخل عالم التوقعات الاحترافية؟
-
-🔥 انضم إلى قناة النخبة من نجوم الرياضة.
-
-⚽ توقعات مميزة
-📊 تحليلات ومتابعة للمباريات
-🎯 ترشيحات فردية وتراكمية وLIVE وقسائم محميه في حاله سقوط احداث
-
-💎 لو عايز مستوى مختلف، مكانك معانا في النخبة.
-
-📩 اشترك الآن ولا تفوّت الفرصة.
-للاشتراك او لتجديد الاشتراك تواصل @ngoomredaabot
-
-نجوم الرياضة | ELITE PRO"""
-
-async def publish_elite_promo(app):
-    channel_id = get_saved_channel_id()
-    if not channel_id:
-        log.warning("ELITE PRO promo: target channel is not set")
-        return
-    keyboard = InlineKeyboardMarkup([[
-        InlineKeyboardButton("📩 اشترك أو جدّد اشتراكك", url="https://t.me/ngoomredaabot")
-    ]])
-    await app.bot.send_message(
-        chat_id=channel_id,
-        text=ELITE_PROMO_TEXT,
-        reply_markup=keyboard,
-        disable_web_page_preview=True
-    )
-    log.info("ELITE PRO promotional post sent to channel %s", channel_id)
-
-async def elite_promo_publisher(app):
-    while True:
-        try:
-            if get_saved_channel_id():
-                await publish_elite_promo(app)
-        except Exception:
-            log.exception("ELITE PRO scheduled promotion failed")
-        await asyncio.sleep(5 * 60 * 60)
-
 def home_keyboard(user_id=None):
     rows = [
         [InlineKeyboardButton("💳 الاشتراك الأسبوعي", callback_data="plan:weekly"),
          InlineKeyboardButton("👑 الاشتراك الشهري", callback_data="plan:monthly")],
-        [InlineKeyboardButton("📈 مضاعفة", callback_data="multiplication")],
         [InlineKeyboardButton("🎯 استراتيجية أود 1.5 – 10 أيام", callback_data="strategy_odd15")],
-        [InlineKeyboardButton("👑 جروب النخبة – برومو", callback_data="promo_elite")],
-        [InlineKeyboardButton("🎯 استراتيجية 1.5 – برومو", callback_data="promo_strategy")],
         [InlineKeyboardButton("📋 حالة اشتراكي", callback_data="status")],
         [InlineKeyboardButton("🎁 الهدية اليومية", callback_data="daily_gift")],
         [InlineKeyboardButton("📩 التواصل مع الإدارة", url="https://t.me/ngom2026")],
@@ -675,72 +606,6 @@ async def send_capital_plan(query, context, mode):
 
 
 async def handle_match_analysis(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if context.user_data and context.user_data.get("awaiting_promo_id"):
-        app_id = (update.effective_message.text or "").strip()
-        if app_id.casefold() in ("إلغاء", "الغاء", "cancel"):
-            context.user_data.pop("awaiting_promo_id", None)
-            context.user_data.pop("promo_group_key", None)
-            context.user_data.pop("promo_app_name", None)
-            await update.effective_message.reply_text("تم إلغاء طلب دخول جروب البرومو.")
-            return
-        if not re.fullmatch(r"[A-Za-z0-9_-]{3,40}", app_id):
-            await update.effective_message.reply_text("الـID غير واضح. ابعت ID الحساب فقط، من 3 إلى 40 حرف أو رقم، أو اكتب إلغاء.")
-            return
-        group_key = context.user_data.get("promo_group_key")
-        app_name = context.user_data.get("promo_app_name")
-        if group_key not in PROMO_GROUP_URLS or not app_name:
-            context.user_data.pop("awaiting_promo_id", None)
-            await update.effective_message.reply_text("حصلت مشكلة في الطلب. ابدأ من /start واختار جروب البرومو من جديد.")
-            return
-        user = update.effective_user
-        group_label = "جروب النخبة برومو" if group_key == "elite" else "جروب استراتيجية 1.5 برومو"
-        with db() as con:
-            existing = con.execute(
-                "SELECT id FROM promo_requests WHERE user_id=? AND group_key=? AND status='pending' ORDER BY id DESC LIMIT 1",
-                (user.id, group_key)
-            ).fetchone()
-            if existing:
-                request_id = existing["id"]
-                already_pending = True
-            else:
-                cur = con.execute(
-                    "INSERT INTO promo_requests(user_id, group_key, app_name, app_id, status, created_at) VALUES(?,?,?,?, 'pending', ?)",
-                    (user.id, group_key, app_name, app_id, datetime.now(timezone.utc).isoformat())
-                )
-                request_id = cur.lastrowid
-                already_pending = False
-        context.user_data.pop("awaiting_promo_id", None)
-        context.user_data.pop("promo_group_key", None)
-        context.user_data.pop("promo_app_name", None)
-        if already_pending:
-            await update.effective_message.reply_text("عندك بالفعل طلب دخول لهذا الجروب قيد المراجعة. انتظر رد الإدارة.")
-            return
-        admin_text = (
-            f"🆕 طلب دخول برومو جديد رقم #{request_id}\n"
-            f"الاسم: {user.full_name}\n"
-            f"المستخدم: @{user.username or 'بدون'}\n"
-            f"رقم تيليجرام: {user.id}\n"
-            f"الجروب المطلوب: {group_label}\n"
-            f"التطبيق: {app_name}\n"
-            f"ID الحساب: <code>{html.escape(app_id)}</code>"
-        )
-        admin_keyboard = InlineKeyboardMarkup([[
-            InlineKeyboardButton("✅ قبول وإرسال رابط الجروب", callback_data=f"promo_approve:{request_id}"),
-            InlineKeyboardButton("❌ رفض الطلب", callback_data=f"promo_reject:{request_id}")
-        ]])
-        for admin_id in ADMIN_IDS:
-            try:
-                await context.bot.send_message(
-                    chat_id=admin_id, text=admin_text,
-                    parse_mode="HTML", reply_markup=admin_keyboard
-                )
-            except Exception:
-                log.exception("Could not notify admin %s about promo request %s", admin_id, request_id)
-        await update.effective_message.reply_text(
-            "✅ تم استلام ID الحساب بنجاح.\n\nطلبك الآن قيد المراجعة من إدارة نجوم الرياضة، "
-            "وهنبلغك بالنتيجة هنا بعد المراجعة."
-        )
-        return
     if context.user_data and context.user_data.get("awaiting_channel_publish"):
         text = (update.effective_message.text or "").strip()
         if text.casefold() in ("إلغاء", "الغاء", "cancel"):
@@ -1159,145 +1024,6 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await q.answer()
     data = q.data or ""
     track_bot_event(q.from_user, "button", data)
-    if data == "multiplication":
-        keyboard = InlineKeyboardMarkup([
-            [InlineKeyboardButton("مضاعفة 1000", callback_data="multiply:1000")],
-            [InlineKeyboardButton("مضاعفة 2000", callback_data="multiply:2000")]
-        ])
-        await q.message.reply_text("📈 اختار رأس المال للمضاعفة:", reply_markup=keyboard)
-        return
-    if data.startswith("multiply:"):
-        try:
-            capital = int(data.split(":", 1)[1])
-        except ValueError:
-            capital = 0
-        if capital not in (1000, 2000):
-            await q.message.reply_text("اختيار غير صحيح. ابدأ من /start.")
-            return
-        context.user_data["multiplication_capital"] = capital
-        rows = ["اليوم     الرصيد المتوقع", "--------------------------",
-                f"00        {capital:,.2f} جنيه"]
-        for day in range(1, 31):
-            value = capital * (1.10 ** day)
-            rows.append(f"{day:02d}        {value:,.2f} جنيه")
-        table_text = (
-            "📊 <b>جدول المضاعفة</b>\n"
-            "━━━━━━━━━━━━━━━━━━\n"
-            f"💰 رأس المال: <b>{capital:,} جنيه</b>\n"
-            "📈 الأود: <b>1.10</b>  |  📅 المدة: <b>30 يومًا</b>\n\n"
-            f"<pre>{chr(10).join(rows)}</pre>\n"
-            "⚠️ <i>الأرقام حسابية افتراضية وليست أرباحًا مضمونة. قد تخسر رأس المال بالكامل.</i>"
-        )
-        keyboard = InlineKeyboardMarkup([[
-            InlineKeyboardButton("✅ موافق", callback_data="multiply_confirm")
-        ]])
-        await q.message.reply_text(table_text, parse_mode="HTML", reply_markup=keyboard)
-        return
-    if data == "multiply_confirm":
-        capital = context.user_data.get("multiplication_capital")
-        if capital not in (1000, 2000):
-            await q.message.reply_text("اختار المضاعفة من القائمة أولًا عبر /start.")
-            return
-        context.user_data["pending_plan"] = f"multiply_{capital}"
-        payment_keyboard = InlineKeyboardMarkup([[
-            InlineKeyboardButton("📋 نسخ رقم فودافون كاش", copy_text=CopyTextButton(text=PAYMENT_NUMBER))
-        ]])
-        await q.message.reply_text(
-            f"💳 <b>تأكيد اشتراك المضاعفة</b>\\n"
-            "━━━━━━━━━━━━━━━━━━\\n"
-            f"📈 الخطة: <b>مضاعفة {capital:,}</b>\\n"
-            "📅 المدة: <b>30 يومًا</b>\\n"
-            f"💰 المبلغ المطلوب: <b>{capital:,} جنيه</b>\\n\\n"
-            "💳 <b>طريقة التحويل</b>\\n"
-            "حوّل المبلغ على رقم فودافون كاش التالي:\\n"
-            f"<code>{PAYMENT_NUMBER}</code>\\n\\n"
-            "📎 بعد التحويل، ابعت صورة الإيصال هنا في المحادثة لتأكيد طلبك.",
-            parse_mode="HTML", reply_markup=payment_keyboard
-        )
-        context.user_data.pop("multiplication_capital", None)
-        return
-    if data.startswith("multiply_approve:"):
-        if q.from_user.id not in ADMIN_IDS:
-            await q.message.reply_text("الخاصية دي للإدارة فقط.")
-            return
-        try:
-            request_id = int(data.split(":", 1)[1])
-        except ValueError:
-            await q.message.reply_text("رقم الطلب غير صحيح.")
-            return
-        now = datetime.now(timezone.utc)
-        with db() as con:
-            row = con.execute("SELECT * FROM multiplication_requests WHERE id=?", (request_id,)).fetchone()
-            if not row or row["status"] != "pending":
-                await q.message.reply_text("الطلب غير موجود أو تم اعتماده بالفعل.")
-                return
-            expires = now + timedelta(days=30)
-            con.execute(
-                "UPDATE multiplication_requests SET status='approved', approved_at=?, expires_at=? WHERE id=?",
-                (now.isoformat(), expires.isoformat(), request_id)
-            )
-        await context.bot.send_message(
-            chat_id=row["user_id"],
-            text="✅ تم تسجيلك بنجاح في المضاعفة أود 1.10 لمدة 30 يومًا.\\n"
-                 f"رأس المال: {row['capital']:,} جنيه\\n"
-                 f"بداية الاشتراك: {now.strftime('%Y-%m-%d')}\\n"
-                 f"نهاية المدة: {expires.strftime('%Y-%m-%d')}\\n\\n"
-                 "⚠️ المضاعفة لا تضمن الربح وقد تؤدي إلى خسارة رأس المال."
-        )
-        await q.message.reply_text(f"✅ تم اعتماد طلب المضاعفة رقم #{request_id} وإبلاغ العضو.")
-        return
-    if data in ("promo_elite", "promo_strategy"):
-        group_key = "elite" if data == "promo_elite" else "strategy"
-        group_label = "النخبة برومو" if group_key == "elite" else "استراتيجية 1.5 برومو"
-        keyboard = InlineKeyboardMarkup([
-            [InlineKeyboardButton("وان إكسبيت", callback_data=f"promo_app:{group_key}:1xbet")],
-            [InlineKeyboardButton("ميلبيت", callback_data=f"promo_app:{group_key}:melbet")],
-            [InlineKeyboardButton("ميجا باري", callback_data=f"promo_app:{group_key}:megapari")]
-        ])
-        await q.message.reply_text(
-            f"👑 للانضمام إلى {group_label} اتبع الخطوات التالية:\n\n"
-            "1️⃣ أنشئ حسابًا جديدًا على أحد التطبيقات التالية.\n"
-            "2️⃣ اضغط على اسم التطبيق الذي سجلت عليه لعرض كود البرومو الخاص به.\n"
-            "3️⃣ بعد التسجيل ابعت ID الحساب للمراجعة.\n\n"
-            "⚠️ لا ترسل كلمة المرور أو أي بيانات دخول.",
-            reply_markup=keyboard
-        )
-        return
-    if data.startswith("promo_app:"):
-        _, group_key, app_key = data.split(":", 2)
-        app_names = {"1xbet": "وان إكسبيت", "melbet": "ميلبيت", "megapari": "ميجا باري"}
-        if group_key not in PROMO_GROUP_URLS or app_key not in app_names:
-            await q.message.reply_text("اختيار غير صحيح. ابدأ من /start وحاول مرة أخرى.")
-            return
-        promo_code = PROMO_CODES[app_key]
-        app_keyboard = InlineKeyboardMarkup([
-            [InlineKeyboardButton("📋 نسخ كود البرومو", copy_text=CopyTextButton(text=promo_code))],
-            [InlineKeyboardButton("📤 إرسال ID الحساب", callback_data=f"promo_send_id:{group_key}:{app_key}")]
-        ])
-        await q.message.reply_text(
-            f"تمام، اخترت {app_names[app_key]} 👌\n"
-            f"كود البرومو الخاص بالتطبيق: <code>{promo_code}</code>\n\n"
-            "أنشئ حسابًا جديدًا وسجّل بالكود أعلاه. بعد التسجيل اضغط «إرسال ID الحساب» لإرسال رقم حسابك للمراجعة.\n"
-            "⚠️ لا ترسل كلمة المرور أو أي بيانات دخول.",
-            parse_mode="HTML",
-            reply_markup=app_keyboard
-        )
-        return
-    if data.startswith("promo_send_id:"):
-        _, group_key, app_key = data.split(":", 2)
-        app_names = {"1xbet": "وان إكسبيت", "melbet": "ميلبيت", "megapari": "ميجا باري"}
-        if group_key not in PROMO_GROUP_URLS or app_key not in app_names:
-            await q.message.reply_text("اختيار غير صحيح. ابدأ من /start وحاول مرة أخرى.")
-            return
-        context.user_data["promo_group_key"] = group_key
-        context.user_data["promo_app_name"] = app_names[app_key]
-        context.user_data["awaiting_promo_id"] = True
-        await q.message.reply_text(
-            f"📤 ابعت الآن ID حسابك في {app_names[app_key]} للمراجعة.\n"
-            "ابعت الـID فقط، من غير كلمة مرور أو أي بيانات دخول.\n"
-            "ولإلغاء الطلب اكتب «إلغاء»."
-        )
-        return
     if data == "strategy_odd15":
         await q.message.reply_text(
             "🎯 استراتيجية أود 1.5\n\nمدة الاشتراك: 10 أيام\nقيمة الاشتراك: 100 جنيه داخل مصر أو 2 USDT خارج مصر.\n\nاضغط موافق لاختيار طريقة الدفع.",
@@ -1612,43 +1338,6 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
             log.exception("Could not send group invite link to user %s", target_user_id)
             await q.message.reply_text("❌ مقدرتش أبعتله اللينك. غالبًا العضو ما بدأش البوت أو عامل حظر. خليه يفتح البوت ويضغط Start الأول.")
         return
-    elif data.startswith("promo_approve:") or data.startswith("promo_reject:"):
-        if q.from_user.id not in ADMIN_IDS:
-            await q.message.reply_text("الخاصية دي للإدارة فقط.")
-            return
-        action, raw_id = data.split(":", 1)
-        request_id = int(raw_id)
-        with db() as con:
-            row = con.execute("SELECT * FROM promo_requests WHERE id=?", (request_id,)).fetchone()
-            if not row or row["status"] != "pending":
-                await q.message.reply_text("الطلب غير موجود أو تم التعامل معه بالفعل.")
-                return
-            if action == "promo_approve":
-                con.execute("UPDATE promo_requests SET status='approved' WHERE id=?", (request_id,))
-            else:
-                con.execute("UPDATE promo_requests SET status='rejected' WHERE id=?", (request_id,))
-        if action == "promo_approve":
-            group_label = "جروب النخبة برومو" if row["group_key"] == "elite" else "جروب استراتيجية 1.5 برومو"
-            try:
-                await context.bot.send_message(
-                    chat_id=row["user_id"],
-                    text=f"🎉 تم قبول طلبك بنجاح!\nأهلاً بيك في {group_label}. اضغط على الرابط للانضمام:",
-                    reply_markup=group_access_keyboard(PROMO_GROUP_URLS[row["group_key"]], group_label)
-                )
-                await q.message.reply_text("✅ تم قبول الطلب وإرسال رابط الجروب للعضو.")
-            except Exception:
-                log.exception("Could not send promo group link for request %s", request_id)
-                await q.message.reply_text("تم تسجيل قبول الطلب، لكن تعذر إرسال الرابط للعضو. راجع أن العضو بدأ البوت ولم يحظرك.")
-        else:
-            try:
-                await context.bot.send_message(
-                    chat_id=row["user_id"],
-                    text="نعتذر، لم تتم الموافقة على طلب دخول جروب البرومو. لو شايف إن فيه خطأ، تواصل مع الإدارة."
-                )
-            except Exception:
-                log.exception("Could not notify user about rejected promo request %s", request_id)
-            await q.message.reply_text("تم رفض الطلب وإبلاغ العضو.")
-        return
     elif data.startswith("approve:") or data.startswith("reject:"):
         if q.from_user.id not in ADMIN_IDS:
             return
@@ -1780,50 +1469,6 @@ async def receipt(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.effective_message.reply_text("اختار نوع الاشتراك الأول من /start.")
         return
     user = update.effective_user
-    if plan in ("multiply_1000", "multiply_2000"):
-        capital = int(plan.split("_", 1)[1])
-        amount = f"{capital:,} جنيه"
-        with db() as con:
-            cur = con.execute(
-                """INSERT INTO multiplication_requests
-                   (user_id, capital, amount, status, created_at, receipt_file_id)
-                   VALUES(?,?,?,'pending',?,?)""",
-                (user.id, capital, amount, datetime.now(timezone.utc).isoformat(),
-                 update.effective_message.photo[-1].file_id if update.effective_message.photo else
-                 update.effective_message.document.file_id)
-            )
-            request_id = cur.lastrowid
-        caption = (
-            f"📈 طلب مضاعفة جديد رقم #{request_id}\\n"
-            f"الاسم: {user.full_name}\\n"
-            f"المستخدم: @{user.username or 'بدون'}\\n"
-            f"رقم تيليجرام: {user.id}\\n"
-            f"رأس المال: {capital:,} جنيه\\n"
-            f"المبلغ المحوّل المطلوب: {amount}\\n"
-            "الأود: 1.10 — المدة: 30 يومًا"
-        )
-        keyboard = InlineKeyboardMarkup([[
-            InlineKeyboardButton("✅ تم", callback_data=f"multiply_approve:{request_id}")
-        ]])
-        receipt_admin_id = int(os.getenv("RECEIPT_NOTIFICATION_ADMIN_ID", "6809336258"))
-        try:
-            if update.effective_message.photo:
-                await context.bot.send_photo(
-                    chat_id=receipt_admin_id, photo=update.effective_message.photo[-1].file_id,
-                    caption=caption, reply_markup=keyboard
-                )
-            else:
-                await context.bot.send_document(
-                    chat_id=receipt_admin_id, document=update.effective_message.document.file_id,
-                    caption=caption, reply_markup=keyboard
-                )
-        except Exception:
-            log.exception("Could not send multiplication receipt to admin %s", receipt_admin_id)
-            await update.effective_message.reply_text("تعذر إرسال الإيصال للإدارة الآن. حاول مرة أخرى بعد قليل.")
-            return
-        context.user_data.pop("pending_plan", None)
-        await update.effective_message.reply_text("✅ وصل إيصال التحويل للإدارة. انتظر المراجعة وسيتم إبلاغك هنا.")
-        return
     if plan in ("weekly", "weekly_eg"):
         amount = f"{WEEKLY_PRICE} جنيه"
         plan_label = "أسبوعي – داخل مصر"
